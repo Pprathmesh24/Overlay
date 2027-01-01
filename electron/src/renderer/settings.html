@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:" />
+    <title>Overlay Settings</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <!-- The panes and wording of the Swift app's Settings (Sources/OverlayApp/SettingsView.swift):
+         a NavigationSplitView sidebar and a grouped Form. Pickers open real macOS menus. -->
+    <aside class="sidebar">
+      <nav id="sections" aria-label="Settings"></nav>
+      <p id="version" class="version"></p>
+    </aside>
+
+    <main class="detail">
+      <header class="titlebar"><h1 id="title">Settings</h1></header>
+
+      <div class="panes">
+        <section class="pane" data-pane="permissions" hidden>
+          <div class="group">
+            <div class="row">
+              <div class="label">
+                <div>Accessibility</div>
+                <div class="caption">Finds the exact position of buttons and menus.</div>
+              </div>
+              <span class="symbol granted" id="accessibility-granted" role="img" aria-label="Granted" hidden></span>
+              <button type="button" class="push" id="accessibility-grant">Grant…</button>
+            </div>
+            <div class="row">
+              <div class="label">
+                <div>Screen Recording</div>
+                <div class="caption">Lets the AI see the app you're learning.</div>
+              </div>
+              <span class="symbol granted" id="screen-granted" role="img" aria-label="Granted" hidden></span>
+              <button type="button" class="push" id="screen-grant">Grant…</button>
+            </div>
+            <p class="row caption" id="screen-note">After granting Screen Recording, quit and reopen Overlay.</p>
+            <p class="row caption" id="helper-note">Overlay's helper isn't running, so it can't check permissions yet.</p>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="apiKey" hidden>
+          <form class="group" id="key-form" autocomplete="off">
+            <div class="row">
+              <label for="key" class="label">Anthropic API key</label>
+              <input id="key" class="field" type="password" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="row end">
+              <span class="error" id="key-error" hidden>Couldn't save the key.</span>
+              <button type="submit" class="push" id="key-save" disabled>Save Key</button>
+            </div>
+            <p class="row caption" id="key-note"></p>
+          </form>
+        </section>
+
+        <section class="pane" data-pane="model" hidden>
+          <div class="group">
+            <div class="row">
+              <span class="label" id="model-label">Model</span>
+              <button type="button" class="picker" data-picker="model" aria-haspopup="menu" aria-labelledby="model-label model-value">
+                <span class="value" id="model-value"></span><span class="badge" aria-hidden="true"><span class="symbol chevron"></span></span>
+              </button>
+            </div>
+            <p class="row caption" id="model-note"></p>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="talk" hidden>
+          <div class="group">
+            <p class="row caption">Hold ⌃⌥Space and speak; let go when you're done. A quick press still opens the box for typing.</p>
+            <div class="row">
+              <div class="label">
+                <div>Microphone and Speech Recognition</div>
+                <div class="caption">Needed to hear you. Recognized on this Mac.</div>
+              </div>
+              <span class="symbol granted" id="hearing-granted" role="img" aria-label="Granted" hidden></span>
+              <button type="button" class="push" id="hearing-grant">Grant…</button>
+            </div>
+            <div class="row">
+              <label for="wake-word" class="label" id="wake-word-label">Listen for "Jarvis"</label>
+              <input id="wake-word" type="checkbox" role="switch" class="switch" />
+            </div>
+            <p class="row caption">
+              Say "Jarvis, next", "Hey Jarvis, show me again" or "Jarvis, how do I make a new world?". Saying it also stops
+              Overlay talking. While this is on, the microphone stays open, but only the moments you speak are recognized, on
+              this Mac. Nothing you say is sent or saved.
+            </p>
+            <div class="row">
+              <label for="lower-sound" class="label">Lower the Mac's sound while I talk</label>
+              <input id="lower-sound" type="checkbox" role="switch" class="switch" />
+            </div>
+            <p class="row caption">Videos and music on this Mac go quiet while Overlay listens, so it hears you, and come back when you're done.</p>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="voice" hidden>
+          <div class="group">
+            <div class="row">
+              <label for="speak-steps" class="label">Read steps aloud</label>
+              <input id="speak-steps" type="checkbox" role="switch" class="switch" />
+            </div>
+            <div class="row" id="voice-row">
+              <span class="label" id="voice-label">Voice</span>
+              <button type="button" class="picker" data-picker="voice" aria-haspopup="menu" aria-labelledby="voice-label voice-value">
+                <span class="value" id="voice-value"></span><span class="badge" aria-hidden="true"><span class="symbol chevron"></span></span>
+              </button>
+              <button type="button" class="push" id="preview">Preview</button>
+            </div>
+            <p class="row caption">
+              Natural voices are made on this Mac: nothing you hear is sent anywhere. The first time, about 15 MB is downloaded;
+              until then, and if it can't load, Apple's voice is used. More Apple voices can be downloaded in System Settings →
+              Accessibility → Spoken Content.
+            </p>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="textRecognition" hidden>
+          <div class="group">
+            <div class="row">
+              <span class="label" id="ocr-label">Read on-screen text (OCR)</span>
+              <button type="button" class="picker" data-picker="ocr" aria-haspopup="menu" aria-labelledby="ocr-label ocr-value">
+                <span class="value" id="ocr-value"></span><span class="badge" aria-hidden="true"><span class="symbol chevron"></span></span>
+              </button>
+            </div>
+            <p class="row caption">
+              Automatic reads text only in apps that expose few labels, which makes highlights more precise there. It runs on
+              this Mac.
+            </p>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="privacy" hidden>
+          <div class="group">
+            <p class="row text">
+              When you ask for guidance, a screenshot of the app you're using and its on-screen labels are sent to the AI service.
+              Password fields are blacked out, and password managers are never read.
+            </p>
+            <p class="row text">Speech recognition and speech output run on this Mac. Audio is never sent or saved.</p>
+          </div>
+          <div class="group" id="error-reports-group" hidden>
+            <div class="row">
+              <label for="error-reports" class="label">Send error reports</label>
+              <input id="error-reports" type="checkbox" role="switch" class="switch" />
+            </div>
+            <p class="row caption">
+              When Overlay breaks, it sends the kind of error, where in Overlay's code it happened, and the app and macOS versions.
+              Never your screen, your requests or your API key.
+            </p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

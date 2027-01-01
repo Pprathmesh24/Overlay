@@ -1,0 +1,16 @@
+name: Feature or idea
+description: Something Overlay should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: What you'd like, and the situation where it would help.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Ideas, examples, or which version did it better.

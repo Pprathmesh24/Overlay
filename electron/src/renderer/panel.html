@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:" />
+    <title>Overlay</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <!-- The window is bigger than the panel and clear around it (panelLayout.ts); the surface is
+         the panel, over the Liquid Glass. -->
+    <div class="surface" id="surface">
+      <!-- Buttons floating just above the panel, each on its own glass (glass.mm → setOrbs):
+           Draw above the left end, Next above the right end. They rise with the card. -->
+      <div class="floats" id="floats">
+        <button type="button" class="float draw" id="draw" title="Draw around what you mean (or hold ⌃⌥D)">
+          <span class="symbol lasso-icon" aria-hidden="true"></span>
+          <span id="draw-text">Draw</span>
+          <span class="symbol close-icon clear-icon" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="float next-float" id="float-next">
+          <span id="float-next-text">Next</span><kbd aria-hidden="true">↩</kbd>
+        </button>
+      </div>
+      <div class="halo" aria-hidden="true"></div>
+      <div class="rim" aria-hidden="true"><div class="sweep"></div></div>
+
+      <section class="card" id="card" aria-live="polite">
+        <div class="card-scroll" id="card-scroll">
+          <div class="card-content" id="card-content">
+            <!-- The answer, a step ("Step 2", "3 of 7") or Overlay's question. -->
+            <div class="view answer-view" id="answer-view">
+              <p class="asked" id="asked"></p>
+              <p class="eyebrow" id="eyebrow"></p>
+              <p class="answer" id="answer"></p>
+              <p class="real-change" id="real-change">
+                <span class="symbol warning" aria-hidden="true"></span>
+                <span><strong>This makes a real change.</strong> Check it before you continue.</span>
+              </p>
+              <!-- About the step's box: scrolled out of view, or clicked with nothing changed yet. -->
+              <p class="step-note" id="step-note">
+                <span id="step-note-text"></span>
+                <button type="button" class="chip" id="show-again" title="Put the highlight back">Show again</button>
+              </p>
+              <div class="meta">
+                <span class="chip where" id="where">
+                  <span class="symbol where-arrow" id="where-arrow" aria-hidden="true"></span>
+                  <span class="where-dot" id="where-dot" aria-hidden="true"></span>
+                  <span id="where-text"></span>
+                </span>
+                <button type="button" class="chip speaking" id="speaking" aria-label="Stop speaking" title="Stop speaking">
+                  <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <span class="symbol stop" aria-hidden="true"></span>
+                </button>
+                <span class="spacer" aria-hidden="true"></span>
+                <button type="button" class="chip quiet" id="wrong-spot" title="The highlight isn't on the right thing. Overlay will look again.">Wrong spot</button>
+                <button type="button" class="chip primary" id="next"><span id="next-text">Next</span><kbd aria-hidden="true">↩</kbd></button>
+              </div>
+            </div>
+            <div class="view error-view" id="error-view" role="alert">
+              <span class="symbol warning" aria-hidden="true"></span>
+              <div class="error-body">
+                <p class="error" id="error"></p>
+                <button type="button" class="chip action" id="error-action">Open Settings</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="divider" aria-hidden="true"></div>
+      </section>
+
+      <form class="bar" id="bar" autocomplete="off">
+        <!-- The mic, always at the start of the bar: lit with a pulse while Overlay is listening. -->
+        <button type="button" class="round mic" id="mic" aria-label="Talk" title="Talk (or hold ⌃⌥Space)">
+          <span class="pulse" aria-hidden="true"></span>
+          <span class="symbol mic-icon" aria-hidden="true"></span>
+        </button>
+        <div class="field">
+          <input id="ask" type="text" placeholder="Ask how to do anything…" spellcheck="false" aria-label="Ask Overlay" />
+          <div class="layer working" id="working" role="status" aria-live="polite">
+            <p class="request" id="request"></p>
+            <p class="stage" id="stage"></p>
+          </div>
+          <div class="layer listening" id="listening" role="status" aria-live="polite">
+            <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <p class="heard" id="heard"></p>
+          </div>
+        </div>
+        <div class="actions">
+          <span class="hint" id="hint"></span>
+          <!-- Send shows once there's something to send. -->
+          <span class="slot">
+            <button type="submit" class="round send" id="send" aria-label="Ask" title="Ask">
+              <span class="symbol send-icon" aria-hidden="true"></span>
+            </button>
+          </span>
+          <button type="button" class="round close" id="close" aria-label="Close" title="Close (Esc)">
+            <span class="symbol close-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+      </form>
+
+      <div class="edge left" data-edge="left" aria-hidden="true"></div>
+      <div class="edge right" data-edge="right" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

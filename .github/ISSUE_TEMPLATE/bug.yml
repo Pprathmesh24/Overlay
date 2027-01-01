@@ -1,0 +1,38 @@
+name: Bug
+description: Something Overlay did wrong on a real screen
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From the Overlay menu, such as "0.31.0".
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App being guided
+      description: Such as Fusion, Slack, Chrome.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The request you typed and the steps until it went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: >
+        Screenshot or recording, and the time it happened so the log can be matched.
+        Don't attach anything that shows private data.

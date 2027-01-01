@@ -1,0 +1,17 @@
+{
+  // The pages: browser code, no Node access. The panel and Settings are ES modules (they share
+  // src/shared/pickers.ts and applyAppearance.ts); the overlay page is a plain script.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "dist/web"
+  },
+  "include": ["src/renderer/**/*.ts", "src/shared/ipc.ts", "src/shared/pickers.ts"]
+}

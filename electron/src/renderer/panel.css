@@ -1,0 +1,595 @@
+/* The panel: a glass capsule like macOS 26's Spotlight (56 high, fully round, measured), that
+   grows upward into a card for an answer. Liquid Glass is drawn by AppKit behind this page
+   (glass.ts); the page draws what's on it, the shadow around it and the working glow. Without
+   the glass (`:root.no-glass`) the page draws the surface itself.
+
+   Motion: the card grows on the same curve and duration as AppKit animates the glass
+   (panelWindow.ts → GROW_SECONDS, glass.mm → setGlassFrame), so the two move as one. */
+
+:root {
+  --margin: 36px;
+  --bar: 56px;
+  --width: 640px;
+  --card-limit: 440px;
+  --grow: 360ms;
+  --ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+
+  /* Text and fills on light glass: stronger than on a plain window, the glass lets colour through. */
+  --g-label: rgba(0, 0, 0, 0.86);
+  --g-secondary: rgba(0, 0, 0, 0.52);
+  --g-placeholder: rgba(0, 0, 0, 0.42);
+  --g-fill: rgba(0, 0, 0, 0.055);
+  --g-fill-hover: rgba(0, 0, 0, 0.085);
+  --g-fill-press: rgba(0, 0, 0, 0.13);
+  --g-separator: rgba(0, 0, 0, 0.09);
+  /* A hairline just outside the glass, and the shadow that lifts it off the screen. */
+  --g-outline: rgba(0, 0, 0, 0.1);
+  --g-shadow: 0 14px 36px rgba(0, 0, 0, 0.16), 0 3px 10px rgba(0, 0, 0, 0.07);
+  /* No glass: the panel's own surface, opaque (with no blur behind it, translucency would only
+     let the page behind show through the text). */
+  --g-surface: rgb(248, 248, 250);
+  --g-rim: rgba(0, 0, 0, 0.1);
+
+  /* The working glow: Overlay's highlight blue (overlay.css), with cyan and violet. */
+  --glow-blue: #409cff;
+  --glow-cyan: #5ad2ff;
+  --glow-violet: #9b7bff;
+}
+
+/* The panel's tone follows the glass (panelWindow.ts → onTone): Liquid Glass turns light over a
+   white document even in dark mode, as Spotlight's does, and the text turns with it. */
+:root.tone-light { color-scheme: light; }
+:root.tone-dark {
+  color-scheme: dark;
+  --g-label: rgba(255, 255, 255, 0.94);
+  --g-secondary: rgba(255, 255, 255, 0.6);
+  --g-placeholder: rgba(255, 255, 255, 0.5);
+  --g-fill: rgba(255, 255, 255, 0.09);
+  --g-fill-hover: rgba(255, 255, 255, 0.13);
+  --g-fill-press: rgba(255, 255, 255, 0.19);
+  --g-separator: rgba(255, 255, 255, 0.1);
+  /* Spotlight's dark capsule has a near-black hairline outside its rim (measured). */
+  --g-outline: rgba(0, 0, 0, 0.55);
+  --g-shadow: 0 14px 40px rgba(0, 0, 0, 0.42), 0 3px 10px rgba(0, 0, 0, 0.24);
+  --g-surface: rgb(38, 38, 42);
+  --g-rim: rgba(255, 255, 255, 0.12);
+}
+
+
+:root.high-contrast {
+  --g-secondary: color-mix(in srgb, var(--g-label) 80%, transparent);
+  --g-placeholder: color-mix(in srgb, var(--g-label) 65%, transparent);
+  --g-outline: color-mix(in srgb, var(--g-label) 55%, transparent);
+  --g-separator: color-mix(in srgb, var(--g-label) 35%, transparent);
+}
+
+html, body { height: 100%; }
+body { margin: 0; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+/* MARK: The surface */
+
+.surface {
+  position: absolute;
+  bottom: var(--margin);
+  left: calc((100% - var(--width)) / 2);
+  width: var(--width);
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px;
+  color: var(--g-label);
+  box-shadow: 0 0 0 0.5px var(--g-outline), var(--g-shadow);
+  /* Colours ease over when the glass turns light or dark. */
+  transition: border-radius var(--grow) var(--ease), color 250ms ease, box-shadow 250ms ease;
+}
+.surface.tall { border-radius: 26px; }
+
+:root.no-glass .surface {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: var(--g-surface);
+  box-shadow: inset 0 0 0 1px var(--g-rim);
+}
+/* The window is resized instead of the glass: no growing to follow. */
+:root.no-glass .card { transition: none; }
+
+/* The entrance: AppKit fades the window in; the bar's content rises a little as it does. */
+.surface.enter .bar { animation: enter 300ms var(--ease) both; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(5px); }
+}
+
+/* MARK: Working glow
+   A soft blue halo that breathes, and a light that runs around the rim: both only while
+   working, both on the compositor (opacity, rotation), so they cost almost nothing. */
+
+.halo, .rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.halo {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--glow-blue) 45%, transparent),
+    0 0 26px 3px color-mix(in srgb, var(--glow-blue) 42%, transparent);
+}
+.rim {
+  box-sizing: border-box;
+  padding: 1.5px;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.sweep {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1100px;
+  height: 1100px;
+  margin: -550px 0 0 -550px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--glow-cyan) 50deg,
+    var(--glow-blue) 95deg,
+    var(--glow-violet) 140deg,
+    transparent 190deg,
+    transparent 360deg
+  );
+  animation: spin 2.4s linear infinite paused;
+}
+.surface[data-bar="working"] .halo { opacity: 1; animation: breathe 2.2s ease-in-out infinite; }
+.surface[data-bar="working"] .rim { opacity: 1; }
+.surface[data-bar="working"] .sweep { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* MARK: The card */
+
+.card {
+  position: relative;
+  flex: none;
+  height: 0;
+  overflow: hidden;
+  transition: height var(--grow) var(--ease);
+}
+.card-scroll {
+  max-height: var(--card-limit);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+/* Only an answer taller than the card scrolls: a scroll area that doesn't need to scroll still
+   flashes its scroll bar when the card opens (seen on screen). */
+.card-scroll.scrolls { overflow-y: auto; }
+.card-content { padding: 18px 22px 16px; }
+.card-content.enter { animation: rise 320ms var(--ease) 70ms both; }
+.card-content.leaving { opacity: 0; transition: opacity 120ms ease; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.divider {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 0;
+  height: 1px;
+  background: var(--g-separator);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.surface.tall .divider { opacity: 1; }
+
+.view { display: none; }
+.card[data-view="answer"] .answer-view,
+.card[data-view="step"] .answer-view,
+.card[data-view="question"] .answer-view { display: block; }
+.card[data-view="error"] .error-view { display: grid; }
+
+p { margin: 0; }
+
+.asked {
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--g-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.answer {
+  font-size: 16px;
+  line-height: 23px;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+/* "Step 2", "3 of 7", "Overlay asks". */
+.eyebrow {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.asked[hidden], .eyebrow[hidden], .real-change[hidden] { display: none; }
+.real-change {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--orange) 14%, transparent);
+  font-size: 13px;
+  line-height: 18px;
+}
+.real-change .warning { flex: none; width: 15px; height: 14px; margin-top: 2px; }
+.step-note[hidden] { display: none; }
+.step-note {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--g-secondary);
+}
+.step-note span { flex: 1; }
+.step-note .chip { flex: none; }
+.meta { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.meta.empty { display: none; }
+.spacer { flex: 1; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--g-fill);
+  color: var(--g-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip[hidden] { display: none; }
+button.chip { -webkit-app-region: no-drag; transition: background 150ms ease, color 150ms ease; }
+button.chip:hover { background: var(--g-fill-hover); color: var(--g-label); }
+button.chip:active { background: var(--g-fill-press); }
+.chip.quiet { background: transparent; }
+.chip.primary {
+  height: 28px;
+  padding: 0 8px 0 12px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+button.chip.primary:hover { background: color-mix(in srgb, var(--accent) 86%, black); color: var(--on-accent); }
+button.chip.primary:active { background: color-mix(in srgb, var(--accent) 76%, black); }
+.chip kbd {
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  opacity: 0.75;
+}
+
+.where-arrow {
+  width: 11px;
+  height: 11px;
+  color: var(--accent);
+  -webkit-mask-image: var(--sym-arrow-up);
+  transform: rotate(var(--angle, 0deg));
+}
+.where-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--glow-blue);
+  box-shadow: 0 0 6px var(--glow-blue);
+}
+.where.no-angle .where-arrow, .where:not(.no-angle) .where-dot { display: none; }
+
+/* Speaking: small bars while Overlay reads the answer; a stop square on hover. */
+.speaking { width: 34px; padding: 0; justify-content: center; }
+.bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.bars i, .wave i {
+  display: block;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: center;
+  animation: level 0.9s ease-in-out infinite;
+}
+.bars i { width: 2px; height: 12px; }
+.bars i:nth-child(2), .wave i:nth-child(2) { animation-delay: -0.3s; animation-duration: 0.8s; }
+.bars i:nth-child(3), .wave i:nth-child(3) { animation-delay: -0.55s; animation-duration: 1s; }
+.bars i:nth-child(4), .wave i:nth-child(4) { animation-delay: -0.15s; animation-duration: 0.75s; }
+.wave i:nth-child(5) { animation-delay: -0.4s; animation-duration: 0.95s; }
+@keyframes level {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+.stop { display: none; width: 9px; height: 9px; -webkit-mask-image: var(--sym-stop); }
+.speaking:hover .bars { display: none; }
+.speaking:hover .stop { display: block; }
+
+.error-view { grid-template-columns: 18px 1fr; gap: 10px; align-items: start; }
+.warning {
+  width: 17px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--orange);
+  -webkit-mask-image: var(--sym-warning);
+}
+.error { font-size: 15px; line-height: 21px; }
+.action { margin-top: 10px; color: var(--g-label); font-weight: 500; }
+.action[hidden] { display: none; }
+
+/* MARK: The bar (the capsule) */
+
+.bar {
+  position: relative;
+  flex: none;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px 0 8px;
+  /* Dragging the capsule moves the panel; its field and buttons still take clicks. */
+  -webkit-app-region: drag;
+}
+
+/* The mic at the start of the bar. Listening: filled in the accent colour, with a ring that
+   keeps spreading out from it, so it's clear Overlay is hearing you. */
+.bar > .mic { position: relative; flex: none; margin-right: -4px; }
+.mic:disabled { opacity: 0.35; }
+.mic.live, .mic.live:hover { background: var(--accent); color: var(--on-accent); }
+.mic .pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 17px;
+  pointer-events: none;
+  opacity: 0;
+}
+.mic.live .pulse {
+  box-shadow: 0 0 0 0 var(--accent);
+  animation: recording 1.2s ease-out infinite;
+}
+.mic.live .mic-icon { animation: breathing 1.2s ease-in-out infinite; }
+@keyframes recording {
+  0% { opacity: 0.9; box-shadow: 0 0 0 0 var(--accent); }
+  100% { opacity: 0; box-shadow: 0 0 0 8px var(--accent); }
+}
+@keyframes breathing {
+  50% { transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic.live .pulse { animation: none; opacity: 0.4; box-shadow: 0 0 0 3px var(--accent); }
+  .mic.live .mic-icon { animation: none; }
+}
+
+/* The whole field takes clicks, including the layers stacked over the text box: left unmarked,
+   they made clicks in the field drag the panel instead of reaching the text (2026-12-14). */
+.field { flex: 1; min-width: 0; height: 100%; display: grid; -webkit-app-region: no-drag; }
+.field > * { grid-area: 1 / 1; min-width: 0; -webkit-app-region: no-drag; }
+
+#ask {
+  -webkit-app-region: no-drag;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--g-label);
+  caret-color: var(--accent);
+  font: 400 18px / 24px var(--font);
+  letter-spacing: -0.01em;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: opacity 150ms ease, color 250ms ease;
+}
+#ask::placeholder { color: var(--g-placeholder); }
+.surface[data-bar="working"] #ask, .surface[data-bar="listening"] #ask { opacity: 0; pointer-events: none; }
+
+.layer {
+  display: flex;
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 260ms var(--ease);
+}
+.surface[data-bar="working"] .working, .surface[data-bar="listening"] .listening { opacity: 1; transform: none; }
+
+.working { flex-direction: column; justify-content: center; }
+.request {
+  font-size: 15px;
+  line-height: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* What Overlay is doing, with a light passing over the words: it's working, not stuck. */
+.stage {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--g-secondary) 0%,
+    var(--g-secondary) 38%,
+    var(--g-label) 50%,
+    var(--g-secondary) 62%,
+    var(--g-secondary) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shimmer 1.9s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+.listening { flex-direction: row; align-items: center; gap: 12px; }
+.wave { display: inline-flex; align-items: center; gap: 3px; height: 20px; flex: none; }
+.wave i { width: 3px; height: 20px; }
+.heard {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.heard.waiting { color: var(--g-secondary); }
+
+.actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.hint {
+  margin-right: 8px;
+  font-size: 12px;
+  color: var(--g-secondary);
+  white-space: nowrap;
+}
+.hint:empty { display: none; }
+
+.round {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--g-secondary);
+  transition: background 150ms ease, color 150ms ease, opacity 180ms ease, transform 180ms var(--ease);
+}
+.round:hover { background: var(--g-fill-hover); color: var(--g-label); }
+.round:active { background: var(--g-fill-press); transform: scale(0.94); }
+
+.slot { position: relative; width: 34px; height: 34px; }
+.slot .round { position: absolute; inset: 0; }
+.send { background: var(--accent); color: var(--on-accent); }
+.send:hover { background: color-mix(in srgb, var(--accent) 86%, black); color: var(--on-accent); }
+.send:active { background: color-mix(in srgb, var(--accent) 76%, black); }
+/* Send shrinks away while there's nothing to send. */
+.slot .round.off { opacity: 0; transform: scale(0.6); pointer-events: none; }
+.slot.off { display: none; }
+
+
+.mic-icon { width: 14px; height: 18px; -webkit-mask-image: var(--sym-mic); }
+.send-icon { width: 13px; height: 15px; -webkit-mask-image: var(--sym-arrow-up); }
+.close-icon { width: 11px; height: 11px; -webkit-mask-image: var(--sym-xmark); }
+
+/* MARK: Resizing by the sides */
+
+.edge {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  width: 12px;
+  cursor: ew-resize;
+  -webkit-app-region: no-drag;
+  z-index: 2;
+}
+.edge.left { left: -6px; }
+.edge.right { right: -6px; }
+:root.no-glass .edge.left { left: 0; }
+:root.no-glass .edge.right { right: 0; }
+
+/* Reduce Motion (tokens.css stops all motion): the glow holds still as a full ring. */
+@media (prefers-reduced-motion: reduce) {
+  .sweep { background: var(--glow-blue); }
+  .surface[data-bar="working"] .rim { opacity: 0.55; }
+  .stage { color: var(--g-secondary); background: none; }
+}
+
+/* MARK: Floating buttons
+   Just above the panel (panelLayout.ts → floatRects: FLOAT_HEIGHT 34, FLOAT_GAP 10,
+   FLOAT_INSET 6), each over its own round glass that AppKit moves with the panel's. They're
+   inside the surface, so they rise with the card on the same curve. Without the glass they draw
+   their own surface, like the panel. */
+
+.floats {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: calc(100% + 10px);
+  height: 34px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.float {
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--g-label);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 0 0 0.5px var(--g-outline), 0 8px 22px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  transition: background 150ms ease, color 150ms ease, opacity 180ms ease, transform 180ms var(--ease);
+}
+.float:hover { background: var(--g-fill-hover); }
+.float:active { background: var(--g-fill-press); transform: scale(0.96); }
+.float.off { opacity: 0; transform: translateY(4px) scale(0.96); pointer-events: none; }
+/* Hidden ones take no room, so the other keeps its end. */
+.float.gone { display: none; }
+:root.no-glass .float { background: var(--g-surface); box-shadow: inset 0 0 0 1px var(--g-rim), 0 6px 18px rgba(0, 0, 0, 0.12); }
+:root.no-glass .float:hover { background: color-mix(in srgb, var(--g-surface) 92%, var(--g-label)); }
+
+.lasso-icon { width: 17px; height: 15px; -webkit-mask-image: var(--sym-lasso); color: var(--accent); }
+.clear-icon { display: none; width: 9px; height: 9px; color: var(--g-secondary); }
+/* A loop is drawn: the pill says so, and clicking it takes the loop away. */
+.draw.focused { color: var(--accent); }
+.draw.focused .clear-icon { display: block; }
+.draw.drawing { color: var(--accent); }
+
+/* Next: the step's default, in the accent colour as before. */
+.next-float { gap: 8px; padding: 0 10px 0 16px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.next-float:hover { background: color-mix(in srgb, var(--accent) 86%, black); }
+.next-float:active { background: color-mix(in srgb, var(--accent) 76%, black); }
+:root.no-glass .next-float { background: var(--accent); }
+.next-float kbd {
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: reduce) { .float { transition: none; } }

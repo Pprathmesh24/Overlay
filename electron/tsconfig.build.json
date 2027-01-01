@@ -1,0 +1,10 @@
+{
+  // Emits the main process and preloads as CommonJS into dist/ (what Electron loads).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts"]
+}

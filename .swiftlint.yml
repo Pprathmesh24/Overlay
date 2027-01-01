@@ -1,0 +1,13 @@
+included: [Sources, Tests, native/macos]
+disabled_rules:
+  - identifier_name
+  - large_tuple
+  - trailing_comma
+  - cyclomatic_complexity
+  - function_body_length
+  - function_parameter_count
+  - nesting
+line_length: 180
+type_body_length: 400
+file_length: 600
+force_cast: error
